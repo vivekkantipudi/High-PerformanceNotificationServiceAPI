@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  # ──────────────────────────────────────────────────────────────────────────
+  # MongoDB Service
+  # ──────────────────────────────────────────────────────────────────────────
+  mongodb:
+    image: mongo:6.0
+    container_name: notification-mongodb
+    restart: unless-stopped
+    ports:
+      - '27017:27017'
+    environment:
+      MONGO_INITDB_DATABASE: notification-service
+    volumes:
+      # Named volume: data persists across container restarts and rebuilds
+      - mongodb_data:/data/db
+    healthcheck:
+      # mongosh is bundled with mongo:6.0 — pings the admin database
+      # to confirm MongoDB is fully initialized and accepting connections.
+      # The notification-service will NOT start until this check passes.
+      test: ['CMD', 'mongosh', '--eval', "db.adminCommand('ping').ok", '--quiet']
+      interval: 10s      # Check every 10 seconds
+      timeout: 5s        # Fail if no response within 5 seconds
+      retries: 5         # Mark unhealthy after 5 consecutive failures
+      start_period: 20s  # Grace period for initial startup
+
+  # ──────────────────────────────────────────────────────────────────────────
+  # Notification Service (Node.js Application)
+  # ──────────────────────────────────────────────────────────────────────────
+  notification-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: notification-api
+    restart: unless-stopped
+    ports:
+      - '3000:3000'
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      # Connects to the 'mongodb' service by its service name (Docker DNS resolution)
+      MONGODB_URI: mongodb://mongodb:27017/notification-service
+    depends_on:
+      mongodb:
+        # CRITICAL: The API container will only start after MongoDB reports healthy.
+        # Without this, the app would crash immediately if it boots faster than MongoDB.
+        condition: service_healthy
+    healthcheck:
+      # Verifies the Express application is up and serving the /health endpoint
+      test: ['CMD', 'curl', '-f', 'http://localhost:3000/health']
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  # Named volume ensures MongoDB data survives container restarts
+  mongodb_data:
+    driver: local

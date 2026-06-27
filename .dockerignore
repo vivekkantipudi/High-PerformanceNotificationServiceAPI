@@ -1,0 +1,34 @@
+# Exclude development and generated artifacts from the Docker build context.
+# This speeds up docker build by reducing the context sent to the daemon.
+
+# Node modules (rebuilt inside the container by npm ci)
+node_modules/
+
+# TypeScript build output (rebuilt inside builder stage by npm run build)
+dist/
+
+# Test files (not needed in production image)
+tests/
+coverage/
+
+# Environment files (secrets must be passed via docker-compose environment: block)
+.env
+.env.*
+!.env.example
+
+# IDE and OS artifacts
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Git
+.git/
+.gitignore
+
+# Logs
+*.log
+npm-debug.log*
+
+# Docs (not needed in image)
+*.md
